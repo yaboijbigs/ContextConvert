@@ -17,9 +17,9 @@ Convert photos, video, and audio locally from the Windows 11 File Explorer menu.
 
 ## Convert files in Explorer
 
-Select a HEIC photo and choose **ContextConvert → JPEG**. On this Windows build, the command appears under **App extensions**.
+Select a HEIC photo and choose **ContextConvert → JPEG**. Here the command is pinned to the main menu. You can also [find it under App extensions](docs/images/menu-image.png).
 
-![The ContextConvert menu on a HEIC photo offers JPEG, PNG, WebP, BMP and TIFF](docs/images/menu-image.png)
+![ContextConvert pinned in the main right-click menu offers JPEG, PNG, WebP, BMP and TIFF for a HEIC photo](docs/images/menu-pinned.png)
 
 Select a MOV video to see **MP4** and **WebM** alongside audio extraction formats such as **MP3** and **WAV**.
 
