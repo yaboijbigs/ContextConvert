@@ -1,0 +1,9 @@
+out/
+build/
+/.vs/
+**/bin/
+**/obj/
+*.user
+*.pfx
+*.p12
+*.key

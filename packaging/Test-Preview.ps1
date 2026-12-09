@@ -1,0 +1,89 @@
+# Exercises the installed (or staged) worker using the same on-disk job as Explorer.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$AppDirectory,
+    [string]$IPhoneSample
+)
+$ErrorActionPreference = 'Stop'
+$app = (Resolve-Path -LiteralPath $AppDirectory).Path
+$worker = Join-Path $app 'ContextConvert.exe'
+$magick = Join-Path $app 'tools\image\magick.exe'
+$ffmpeg = Join-Path $app 'tools\media\ffmpeg.exe'
+$probe = Join-Path $app 'tools\media\ffprobe.exe'
+$work = Join-Path (Split-Path $PSScriptRoot -Parent) ('out\qa\run-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force -Path $work | Out-Null
+
+function Assert($condition, [string]$message) {
+    if (-not $condition) { throw $message }
+}
+function Run-Job([string]$target, [string[]]$files, [switch]$ExpectFailure) {
+    $jobPath = Join-Path $work ([Guid]::NewGuid().ToString('N') + '.json')
+    $json = @{target=$target;files=$files} | ConvertTo-Json -Compress
+    [IO.File]::WriteAllText($jobPath,$json)
+    $stderr = "$jobPath.stderr"
+    $process = Start-Process -FilePath $worker -ArgumentList @('--headless','--job',('"' + $jobPath + '"')) `
+        -RedirectStandardOutput "$jobPath.stdout" -RedirectStandardError $stderr -Wait -PassThru -WindowStyle Hidden
+    $details = Get-Content -Raw -LiteralPath $stderr
+    Assert (($process.ExitCode -eq 0) -eq (-not $ExpectFailure)) "Unexpected exit code $($process.ExitCode) for $target. $details"
+    if ($ExpectFailure) { Assert ($details -match 'broken\.webp') "Expected the error to identify broken.webp. $details" }
+}
+function Media-Hashes([string]$path) {
+    $hashes = @(& $ffmpeg -nostdin -v error -i $path -map '0:v:0' -map '0:a:0' -c copy -f streamhash -hash sha256 - |
+        Where-Object { $_ -match '^\d+,' })
+    Assert ($LASTEXITCODE -eq 0 -and $hashes.Count -eq 2) "Missing video or audio in $path"
+    return ($hashes -join '|')
+}
+
+$webp = Join-Path $work 'alpha & color.webp'
+$mov = Join-Path $work 'camera.mov'
+$bad = Join-Path $work 'broken.webp'
+& $magick -size 64x32 xc:none -fill red -draw 'rectangle 20,8 40,25' $webp
+Assert ($LASTEXITCODE -eq 0) 'WebP fixture creation failed'
+& $ffmpeg -v error -f lavfi -i 'testsrc2=size=128x96:rate=12' -f lavfi -i 'sine=frequency=500:sample_rate=48000' -t 1 -c:v libx264 -pix_fmt yuv420p -c:a aac $mov
+Assert ($LASTEXITCODE -eq 0) 'MOV fixture creation failed'
+[IO.File]::WriteAllText($bad,'This is an intentionally corrupt WebP fixture.')
+$inputs = @($webp,$mov,$bad)
+$before = @($inputs | Get-FileHash | ForEach-Object Hash)
+
+Run-Job png @($bad,$webp) -ExpectFailure
+$png = [IO.Path]::ChangeExtension($webp,'png')
+Assert (Test-Path -LiteralPath $png) 'The valid file following the corrupt file was skipped'
+Assert (-not (Test-Path -LiteralPath (Join-Path $work 'broken.png'))) 'A corrupt input produced a final file'
+$alpha = & $magick $png -format '%[fx:p{0,0}.a] %[fx:p{24,16}.a]' 'info:'
+Assert ($alpha -eq '0 1') "Unexpected transparent and opaque pixel values: $alpha"
+$originalPngHash = (Get-FileHash -LiteralPath $png).Hash
+Run-Job png @($webp)
+Assert ((Test-Path -LiteralPath (Join-Path $work 'alpha & color (1).png')) -and
+    (Get-FileHash -LiteralPath $png).Hash -eq $originalPngHash) 'Collision handling replaced an existing file'
+
+Run-Job mp4 @($mov)
+$mp4 = [IO.Path]::ChangeExtension($mov,'mp4')
+Assert ((Media-Hashes $mov) -eq (Media-Hashes $mp4)) 'Remux changed the H.264 or AAC stream'
+& $ffmpeg -nostdin -v error -xerror -i $mp4 -f null -
+Assert ($LASTEXITCODE -eq 0) 'MP4 failed video/audio decoding'
+Run-Job mp3 @($mov)
+$audio = & $probe -v error -show_entries 'stream=codec_name' -of 'csv=p=0' ([IO.Path]::ChangeExtension($mov,'mp3'))
+Assert ($audio -eq 'mp3') 'Audio extraction did not produce an MP3 audio stream'
+
+$dual = Join-Path $work 'two tracks.mov'
+& $ffmpeg -nostdin -v error -i $mov -f lavfi -i 'sine=frequency=800:sample_rate=48000' -map '0:v' -map '0:a' -map '1:a' -c copy -c:a:1 pcm_s16le -t 1 $dual
+Assert ($LASTEXITCODE -eq 0) 'Two-track fixture creation failed'
+Run-Job mp4 @($dual)
+$dualOut = [IO.Path]::ChangeExtension($dual,'mp4')
+$codecs = & $probe -v error -show_entries 'stream=codec_name' -of 'csv=p=0' $dualOut
+Assert (($codecs -join ',') -eq 'h264,aac,aac') 'Expected video and both soundtracks in the MP4'
+Assert ((Media-Hashes $dual) -eq (Media-Hashes $dualOut)) 'The compatible tracks changed while transcoding the PCM track'
+
+if ($IPhoneSample) {
+    $photo = Join-Path $work 'iPhone portrait.heic'
+    Copy-Item -LiteralPath $IPhoneSample -Destination $photo
+    $photoHash = (Get-FileHash -LiteralPath $photo).Hash
+    Assert ($photoHash -eq '0142BF3E7119AA7527638434FFD777AA8557A33D19251F77FC6434B4F0875157') 'Pass the reference iPhone 12 mini photo described in packaging/README.md'
+    Run-Job jpeg @($photo)
+    $geometry = & $magick identify -format '%wx%h' ([IO.Path]::ChangeExtension($photo,'jpeg'))
+    Assert ($geometry -eq '3024x4032') "Expected upright 3024x4032 photograph, got $geometry"
+    Assert ((Get-FileHash -LiteralPath $photo).Hash -eq $photoHash) 'Original HEIC changed'
+}
+$after = @($inputs | Get-FileHash | ForEach-Object Hash)
+Assert (($before -join ',') -eq ($after -join ',')) 'Original input content changed'
+Write-Host "Conversion checks passed. Results: $work"

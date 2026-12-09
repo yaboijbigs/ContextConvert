@@ -1,0 +1,4 @@
+LIBRARY ContextConvertMenu
+EXPORTS
+    DllCanUnloadNow PRIVATE
+    DllGetClassObject PRIVATE

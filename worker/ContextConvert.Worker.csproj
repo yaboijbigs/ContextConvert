@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>ContextConvert</AssemblyName>
+    <RootNamespace>ContextConvert.Worker</RootNamespace>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+  </PropertyGroup>
+
+  <Target Name="CopyDotNetLicenseNotices" AfterTargets="Publish">
+    <PropertyGroup>
+      <_DotNetInstallRoot>$([System.IO.Path]::GetFullPath('$(MSBuildSDKsPath)\..\..\..'))</_DotNetInstallRoot>
+    </PropertyGroup>
+    <MakeDir Directories="$(PublishDir)licenses\dotnet" />
+    <Copy SourceFiles="$(_DotNetInstallRoot)\LICENSE.txt"
+          DestinationFiles="$(PublishDir)licenses\dotnet\dotnet-LICENSE.txt"
+          Condition="Exists('$(_DotNetInstallRoot)\LICENSE.txt')" />
+    <Copy SourceFiles="$(_DotNetInstallRoot)\ThirdPartyNotices.txt"
+          DestinationFiles="$(PublishDir)licenses\dotnet\dotnet-ThirdPartyNotices.txt"
+          Condition="Exists('$(_DotNetInstallRoot)\ThirdPartyNotices.txt')" />
+    <Copy SourceFiles="$(MSBuildSDKsPath)\Microsoft.NET.Sdk.WindowsDesktop\LICENSE.TXT"
+          DestinationFiles="$(PublishDir)licenses\dotnet\windowsdesktop-LICENSE.txt"
+          Condition="Exists('$(MSBuildSDKsPath)\Microsoft.NET.Sdk.WindowsDesktop\LICENSE.TXT')" />
+    <Copy SourceFiles="$(MSBuildSDKsPath)\Microsoft.NET.Sdk.WindowsDesktop\THIRD-PARTY-NOTICES.TXT"
+          DestinationFiles="$(PublishDir)licenses\dotnet\windowsdesktop-ThirdPartyNotices.txt"
+          Condition="Exists('$(MSBuildSDKsPath)\Microsoft.NET.Sdk.WindowsDesktop\THIRD-PARTY-NOTICES.TXT')" />
+  </Target>
+</Project>
