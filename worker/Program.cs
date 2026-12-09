@@ -19,34 +19,37 @@ internal static class Program
             return 0;
         }
 
-        var headless = args.Length == 3 && args[0] == "--headless" && args[1] == "--job";
+        var isHeadlessInvocation = args.Length > 0 && args[0] == "--headless";
+        if (isHeadlessInvocation)
+        {
+            ConfigureHeadlessStreams();
+        }
+
+        var headless = args.Length == 3 && isHeadlessInvocation && args[1] == "--job";
         var interactive = args.Length == 2 && args[0] == "--job";
         if (!headless && !interactive)
         {
-            Console.Error.WriteLine("Usage: ContextConvert.exe [--headless] --job <job.json>");
-            return 2;
-        }
+            if (isHeadlessInvocation)
+            {
+                Console.Error.WriteLine("Usage: ContextConvert.exe --headless --job <job.json>");
+            }
+            else
+            {
+                ApplicationConfiguration.Initialize();
+                MessageBox.Show("Usage: ContextConvert.exe [--headless] --job <job.json>", "ContextConvert", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
 
-        if (headless)
-        {
-            ConfigureHeadlessStreams();
+            return 2;
         }
 
         var jobPath = args[^1];
         try
         {
             var ownsJobFile = interactive && IsOwnedTemporaryJob(jobPath);
+            ConversionJob job;
             try
             {
-                var job = ConversionJob.Load(jobPath);
-                if (headless)
-                {
-                    return RunHeadlessAsync(job).GetAwaiter().GetResult();
-                }
-
-                ApplicationConfiguration.Initialize();
-                Application.Run(new ConversionForm(job));
-                return 0;
+                job = ConversionJob.Load(jobPath);
             }
             finally
             {
@@ -55,6 +58,15 @@ internal static class Program
                     TryDelete(jobPath);
                 }
             }
+
+            if (headless)
+            {
+                return RunHeadlessAsync(job).GetAwaiter().GetResult();
+            }
+
+            ApplicationConfiguration.Initialize();
+            Application.Run(new ConversionForm(job));
+            return 0;
         }
         catch (Exception exception)
         {
@@ -75,7 +87,7 @@ internal static class Program
         using var cancellation = new CancellationTokenSource();
         var progress = new InlineProgress<ConversionUpdate>(update =>
         {
-            if (update.Index < update.Total)
+            if (!update.IsComplete && update.Fraction is null)
             {
                 Console.WriteLine($"[{update.Index + 1}/{update.Total}] Converting {update.FileName}");
             }

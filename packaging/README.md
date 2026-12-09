@@ -4,6 +4,18 @@ Use an x64 Developer PowerShell with Visual Studio 2022, its C++ CMake tools and
 
 ## Stage conversion tools
 
+For the same binaries shipped in the preview, download the [signed x64 MSIX](https://github.com/yaboijbigs/ContextConvert/releases/download/v0.1.0-preview.1/ContextConvert-0.1.0.0-x64.msix) into `out/release`. This route also works after the upstream nightly builds expire. From a clean checkout with an empty `out/codec-stage` directory, run the following.
+
+```powershell
+$msix = 'out/release/ContextConvert-0.1.0.0-x64.msix'
+if ((Get-FileHash $msix).Hash -ne 'C98E2130D09EBCA3F7EFEBAF4202489C5180B8353155BB6B5070342DB0EF9033') { throw 'Unexpected MSIX checksum.' }
+makeappx unpack /p $msix /d out/preview
+New-Item -ItemType Directory -Force out/codec-stage | Out-Null
+Copy-Item -LiteralPath out/preview/tools -Destination out/codec-stage -Recurse
+```
+
+To collect the original upstream binaries and corresponding FFmpeg sources for release engineering, use the following script. It also retrieves the multi-gigabyte dependency source cache using an authenticated GitHub CLI. After the upstream artifact expires, download the two source parts and the parts manifest from this project's release into `out/codec-sources`.
+
 ```powershell
 .\packaging\codecs\Fetch-Codecs.ps1
 ```
@@ -35,13 +47,20 @@ $thumbprint = .\packaging\New-PreviewCertificate.ps1
 
 The MSIX and public certificate are written to `out/release`. The private key stays in the current user's Windows certificate store and is non-exportable. Pass `-TimestampUrl` to use an RFC 3161 timestamp service. Follow the [installation instructions](../README.md#install-the-windows-11-x64-preview), trusting the certificate from your own build.
 
-## Verify installed conversions
+## Verify conversions
 
 Download the [reference iPhone 12 mini photo](https://dl.photoprism.app/samples/Brands/Apple/Apple%20iPhone%2012%20mini/20230224_142047_BE5A46AD.heic) from the PhotoPrism sample collection for the portrait check. The test uses a copy. It generates the other fixtures and saves the results under `out/qa`.
 
 ```powershell
-$package = Get-AppxPackage JBigs.ContextConvert
-.\packaging\Test-Preview.ps1 -AppDirectory $package.InstallLocation -IPhoneSample path/to/reference.heic
+.\packaging\Test-Preview.ps1 -AppDirectory out/preview -IPhoneSample path/to/reference.heic
+```
+
+After installing, use the native smoke test to exercise the registered command. It accepts absolute paths. You can also run the conversion suite in the installed package context using Windows' `Invoke-CommandInDesktopPackage` debugging cmdlet with `-PreventBreakaway`.
+
+```powershell
+$sample = (Resolve-Path path/to/reference.heic).Path
+out/native/native-smoke/Release/contextconvert_native_smoke.exe --list-installed $sample
+out/native/native-smoke/Release/contextconvert_native_smoke.exe --installed JPEG $sample
 ```
 
 For diagnostics, the worker also accepts `ContextConvert.exe --headless --job job.json`. Use a UTF-8 JSON object with a lowercase target and an array of absolute input paths.
@@ -57,3 +76,5 @@ Include the upstream sources, dependency sources, notices, and build recipes mat
 ```powershell
 .\packaging\codecs\Fetch-ImageSources.ps1
 ```
+
+To restore the FFmpeg dependency tarball from the release, place both `ffmpeg-dependencies-cache.tar.gz.part-*` files and `ffmpeg-dependencies-cache-parts.txt` in `out/codec-sources`, then run `.\packaging\codecs\Join-FFmpeg-SourceParts.ps1`. The script verifies the reconstructed SHA-256. The release also includes the corresponding FFmpeg source and build-script revisions.

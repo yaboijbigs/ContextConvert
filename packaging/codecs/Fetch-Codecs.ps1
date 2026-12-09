@@ -37,9 +37,15 @@ function Reset-StagingContents {
         [Parameter(Mandatory)] [string[]]$Keep
     )
 
-    foreach ($item in Get-ChildItem -LiteralPath $Directory -Force) {
-        if ($item.PSIsContainer -or $item.Name -notin $Keep) {
-            Remove-Item -LiteralPath $item.FullName -Recurse -Force
+    $stageRoot = [System.IO.Path]::GetFullPath((Join-Path $repositoryRoot 'out\codec-stage'))
+    $targetDirectory = [System.IO.Path]::GetFullPath($Directory)
+    if (-not $targetDirectory.StartsWith($stageRoot + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "Refusing to clean a directory outside the codec staging root: $targetDirectory"
+    }
+
+    foreach ($item in Get-ChildItem -LiteralPath $targetDirectory -File -Force) {
+        if ($item.Name -notin $Keep) {
+            Remove-Item -LiteralPath $item.FullName -Force
         }
     }
 }
@@ -201,6 +207,38 @@ if (-not $SkipFFmpeg) {
     $ffmpegSourceHash = Save-SourceArchive -Url "https://github.com/FFmpeg/FFmpeg/archive/$ffmpegSourceCommit.zip" -Path $ffmpegSourcePath
     $buildScriptsSourceHash = Save-SourceArchive -Url "https://github.com/FFmpeg-Builds/FFmpeg-Builds/archive/$buildScriptsCommit.zip" -Path $buildScriptsSourcePath
 
+    $dependencySourceDirectory = Join-Path $sourceRoot 'ffmpeg-download-cache'
+    $dependencySourceArchive = Join-Path $dependencySourceDirectory 'cache.tar.gz'
+    if (-not (Test-Path -LiteralPath $dependencySourceArchive -PathType Leaf)) {
+        $existingParts = Get-ChildItem -LiteralPath $sourceRoot -Filter 'ffmpeg-dependencies-cache.tar.gz.part-*' -File -ErrorAction SilentlyContinue
+        if ($existingParts.Count -gt 0) {
+            & (Join-Path $PSScriptRoot 'Join-FFmpeg-SourceParts.ps1')
+            if ($LASTEXITCODE -ne 0) {
+                throw 'Could not reconstruct the pinned FFmpeg dependency source archive from release parts.'
+            }
+            New-Item -ItemType Directory -Force -Path $dependencySourceDirectory | Out-Null
+            Move-Item -LiteralPath (Join-Path $sourceRoot 'ffmpeg-dependencies-cache.tar.gz') -Destination $dependencySourceArchive -Force
+        }
+    }
+    if (-not (Test-Path -LiteralPath $dependencySourceArchive -PathType Leaf)) {
+        if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+            throw 'The pinned FFmpeg dependency source archive is missing. Install GitHub CLI, or place the archive parts under out/codec-sources and run Join-FFmpeg-SourceParts.ps1.'
+        }
+
+        New-Item -ItemType Directory -Force -Path $dependencySourceDirectory | Out-Null
+        & gh run download 48056669892 --repo FFmpeg-Builds/FFmpeg-Builds --name download-cache --dir $dependencySourceDirectory
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $dependencySourceArchive -PathType Leaf)) {
+            throw 'Could not download the pinned FFmpeg dependency source archive from GitHub Actions.'
+        }
+    }
+
+    & (Join-Path $PSScriptRoot 'Split-FFmpeg-SourceArchive.ps1')
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Could not split the corresponding FFmpeg dependency source archive.'
+    }
+    $dependencySourceManifest = Join-Path $sourceRoot 'ffmpeg-dependencies-cache-parts.txt'
+    $dependencySourceSummary = Get-Content -LiteralPath $dependencySourceManifest -Raw
+
     @(
         "FFmpeg-Builds tag: $ffmpegTag"
         "FFmpeg source revision: $ffmpegSourceCommit"
@@ -209,7 +247,8 @@ if (-not $SkipFFmpeg) {
         "SHA-256: $($ffmpegAsset.Sha256)"
         "FFmpeg source archive: $([System.IO.Path]::GetFileName($ffmpegSourcePath)) SHA-256 $ffmpegSourceHash"
         "Build script archive: $([System.IO.Path]::GetFileName($buildScriptsSourcePath)) SHA-256 $buildScriptsSourceHash"
-        'Dependency sources: GitHub Actions run 48056669892, artifact download-cache. Include the source files from that artifact with the release.'
+        'Dependency sources: Split source parts plus ffmpeg-dependencies-cache-parts.txt. Reconstruct with Join-FFmpeg-SourceParts.ps1.'
+        $dependencySourceSummary.TrimEnd()
         'FFmpeg license: GPL-3.0-or-later for this build. The build enables libx264 and other GPL components, but does not enable --enable-nonfree.'
     ) | Set-Content -LiteralPath (Join-Path $sourceRoot 'ffmpeg-release.txt') -Encoding utf8
 

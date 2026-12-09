@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace ContextConvert.Worker;
 
-internal sealed record ConversionUpdate(int Index, int Total, string FileName, double? Fraction);
+internal sealed record ConversionUpdate(int Index, int Total, string FileName, double? Fraction, bool IsComplete = false);
 internal sealed record ConversionFailure(string FileName, string Message);
 internal sealed record ConversionRunResult(IReadOnlyList<string> Outputs, IReadOnlyList<ConversionFailure> Failures, bool WasCanceled);
 
@@ -34,7 +34,10 @@ internal sealed class ConversionEngine
 
         for (var index = 0; index < job.Files.Count; index++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return new ConversionRunResult(outputs, failures, true);
+            }
             var inputPath = job.Files[index];
             var fileName = Path.GetFileName(inputPath);
             progress?.Report(new ConversionUpdate(index, job.Files.Count, fileName, null));
@@ -52,7 +55,7 @@ internal sealed class ConversionEngine
                     : await ConvertMediaAsync(ffmpeg!, ffprobe!, inputPath, job.Target, cancellationToken, fraction =>
                         progress?.Report(new ConversionUpdate(index, job.Files.Count, fileName, fraction)));
                 outputs.Add(outputPath);
-                progress?.Report(new ConversionUpdate(index + 1, job.Files.Count, fileName, 1));
+                progress?.Report(new ConversionUpdate(index, job.Files.Count, fileName, 1, IsComplete: true));
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -61,7 +64,7 @@ internal sealed class ConversionEngine
             catch (Exception exception)
             {
                 failures.Add(new ConversionFailure(fileName, exception.Message));
-                progress?.Report(new ConversionUpdate(index + 1, job.Files.Count, fileName, 1));
+                progress?.Report(new ConversionUpdate(index, job.Files.Count, fileName, 1, IsComplete: true));
             }
         }
 
@@ -143,7 +146,7 @@ internal sealed class ConversionEngine
         Action<double> reportProgress)
     {
         var probe = await ProbeMediaAsync(ffprobePath, inputPath, cancellationToken);
-        var outputIsAudio = ConversionFormats.FfmpegMuxer(target) is "mp3" or "wav" or "flac" or "ogg" || target == "m4a";
+        var outputIsAudio = target is "mp3" or "m4a" or "wav" or "flac" or "ogg";
         ProbeStream? outputVideo = null;
         IReadOnlyList<ProbeStream> outputAudioStreams;
 
@@ -553,7 +556,6 @@ internal sealed class ConversionEngine
         {
             throw new InvalidDataException(FormatToolError(toolName, result.ExitCode, result.StandardError));
         }
-
     }
 
     private static void EnsureOutputCreated(string temporaryPath)

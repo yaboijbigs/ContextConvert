@@ -95,12 +95,12 @@ internal sealed class ConversionForm : Form
         _revealTimer.Start();
         var progress = new Progress<ConversionUpdate>(update =>
         {
-            if (_finished)
+            if (_finished || update.IsComplete)
             {
                 return;
             }
 
-            _statusLabel.Text = $"File {Math.Min(update.Index + 1, update.Total)} of {update.Total} · {update.FileName}";
+            _statusLabel.Text = $"File {update.Index + 1} of {update.Total} · {update.FileName}";
             if (update.Fraction is { } fraction)
             {
                 _progressBar.Style = ProgressBarStyle.Continuous;

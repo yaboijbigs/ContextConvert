@@ -224,7 +224,7 @@ int RunInstalledCommand(bool listOnly, int argc, wchar_t** argv) {
             if (childState == ECS_ENABLED) {
                 std::wcout << title << L'\n';
             }
-        } else if (_wcsicmp(title.c_str(), argv[1]) == 0 && childState == ECS_ENABLED) {
+        } else if (_wcsicmp(title.c_str(), argv[2]) == 0 && childState == ECS_ENABLED) {
             found = true;
             result = child->Invoke(selection, nullptr);
             child->Release();
@@ -240,7 +240,7 @@ int RunInstalledCommand(bool listOnly, int argc, wchar_t** argv) {
     }
     Require(found && SUCCEEDED(result), "requested target is unavailable or conversion could not start");
     std::wcout << L"Launched ContextConvert for " << (argc - firstFileArgument)
-               << L" item(s) to " << argv[1] << L".\n";
+               << L" item(s) to " << argv[2] << L".\n";
     return 0;
 }
 

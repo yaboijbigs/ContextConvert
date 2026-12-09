@@ -43,7 +43,7 @@ Assert ($LASTEXITCODE -eq 0) 'WebP fixture creation failed'
 Assert ($LASTEXITCODE -eq 0) 'MOV fixture creation failed'
 [IO.File]::WriteAllText($bad,'This is an intentionally corrupt WebP fixture.')
 $inputs = @($webp,$mov,$bad)
-$before = @($inputs | Get-FileHash | ForEach-Object Hash)
+$before = @($inputs | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash })
 
 Run-Job png @($bad,$webp) -ExpectFailure
 $png = [IO.Path]::ChangeExtension($webp,'png')
@@ -84,6 +84,6 @@ if ($IPhoneSample) {
     Assert ($geometry -eq '3024x4032') "Expected upright 3024x4032 photograph, got $geometry"
     Assert ((Get-FileHash -LiteralPath $photo).Hash -eq $photoHash) 'Original HEIC changed'
 }
-$after = @($inputs | Get-FileHash | ForEach-Object Hash)
+$after = @($inputs | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash })
 Assert (($before -join ',') -eq ($after -join ',')) 'Original input content changed'
 Write-Host "Conversion checks passed. Results: $work"
