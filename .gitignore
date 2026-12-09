@@ -1,4 +1,5 @@
 out/
+/site-private/
 build/
 /.vs/
 **/bin/

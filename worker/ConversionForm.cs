@@ -18,6 +18,7 @@ internal sealed class ConversionForm : Form
     {
         _job = job;
         Text = "ContextConvert";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;

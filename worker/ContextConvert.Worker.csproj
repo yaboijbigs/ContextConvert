@@ -6,6 +6,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\brand\contextconvert.ico</ApplicationIcon>
+    <Company>Bigbee Solutions</Company>
+    <Product>ContextConvert</Product>
+    <Version>0.2.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <AssemblyName>ContextConvert</AssemblyName>
     <RootNamespace>ContextConvert.Worker</RootNamespace>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

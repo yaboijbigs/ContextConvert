@@ -468,7 +468,15 @@ public:
             return E_POINTER;
         }
         *icon = nullptr;
-        return E_NOTIMPL;
+        if (!isRoot_) {
+            return E_NOTIMPL;
+        }
+        std::wstring directory;
+        const HRESULT result = GetModuleDirectory(&directory);
+        if (FAILED(result)) {
+            return result;
+        }
+        return SHStrDupW((directory + L"\\ContextConvert.exe,0").c_str(), icon);
     }
 
     HRESULT STDMETHODCALLTYPE GetToolTip(IShellItemArray*, LPWSTR* tooltip) override {
