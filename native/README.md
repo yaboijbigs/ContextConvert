@@ -15,6 +15,8 @@ ctest --test-dir build/native -C Release --output-on-failure
 The smoke executable verifies format filtering, mixed image and video/audio selections,
 folder filtering, and a 256-file job manifest. It runs the real command implementation
 against shell item arrays and a small `ContextConvert.exe` worker stub.
+Image sources include SVG alongside HEIC, HEIF, JPEG, PNG, WebP, BMP, and TIFF. They offer
+the same JPEG, PNG, WebP, BMP, and TIFF output choices as other still images.
 
 After installing the package, use the same executable to inspect the live menu targets or
 launch a conversion through the registered COM extension:

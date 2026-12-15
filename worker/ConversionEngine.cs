@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 
 namespace ContextConvert.Worker;
@@ -95,14 +96,27 @@ internal sealed class ConversionEngine
         {
             var startInfo = CreateStartInfo(imageMagickPath);
             startInfo.ArgumentList.Add("-monitor");
-            if (Path.GetExtension(inputPath).Equals(".heic", StringComparison.OrdinalIgnoreCase) ||
-                Path.GetExtension(inputPath).Equals(".heif", StringComparison.OrdinalIgnoreCase))
+            var inputFormat = ConversionFormats.ImageMagickInputFormat(inputPath);
+            string? svg = null;
+            if (inputFormat == "HEIC")
             {
                 startInfo.ArgumentList.Add("-define");
                 startInfo.ArgumentList.Add("heic:primary-image=true");
             }
 
-            startInfo.ArgumentList.Add($"{ConversionFormats.ImageMagickInputFormat(inputPath)}:{inputPath}[0]");
+            if (inputFormat == "RSVG")
+            {
+                svg = await SvgInput.ReadAsync(inputPath, cancellationToken);
+                startInfo.ArgumentList.Add("-background");
+                startInfo.ArgumentList.Add("none");
+                startInfo.ArgumentList.Add("-density");
+                startInfo.ArgumentList.Add("96");
+                startInfo.ArgumentList.Add("RSVG:-");
+            }
+            else
+            {
+                startInfo.ArgumentList.Add($"{inputFormat}:{inputPath}[0]");
+            }
             startInfo.ArgumentList.Add("-auto-orient");
 
             if (target == "jpeg")
@@ -125,7 +139,7 @@ internal sealed class ConversionEngine
             var format = ConversionFormats.ImageMagickFormat(target);
             startInfo.ArgumentList.Add($"{format}:{temporaryPath}");
 
-            var result = await RunProcessAsync(startInfo, null, cancellationToken);
+            var result = await RunProcessAsync(startInfo, null, cancellationToken, svg);
             EnsureProcessSucceeded("ImageMagick", result);
             cancellationToken.ThrowIfCancellationRequested();
             EnsureOutputCreated(temporaryPath);
@@ -420,8 +434,14 @@ internal sealed class ConversionEngine
     private static async Task<ProcessResult> RunProcessAsync(
         ProcessStartInfo startInfo,
         Action<TimeSpan>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? standardInput = null)
     {
+        if (standardInput is not null)
+        {
+            startInfo.RedirectStandardInput = true;
+            startInfo.StandardInputEncoding = new UTF8Encoding(false);
+        }
         var process = StartProcess(startInfo);
         using (process)
         using (cancellationToken.Register(static state => KillProcess((Process)state!), process))
@@ -430,6 +450,22 @@ internal sealed class ConversionEngine
             var standardOutputTask = progress is null
                 ? process.StandardOutput.ReadToEndAsync()
                 : ReadProgressAsync(process.StandardOutput, progress);
+
+            if (standardInput is not null)
+            {
+                try
+                {
+                    await using var writer = process.StandardInput;
+                    await writer.WriteAsync(standardInput.AsMemory(), cancellationToken);
+                }
+                catch (Exception)
+                {
+                    KillProcess(process);
+                    await process.WaitForExitAsync();
+                    cancellationToken.ThrowIfCancellationRequested();
+                    throw;
+                }
+            }
 
             await process.WaitForExitAsync();
             var standardError = await standardErrorTask;

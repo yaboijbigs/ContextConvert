@@ -20,7 +20,7 @@ To collect the original upstream binaries and corresponding FFmpeg sources for r
 .\packaging\codecs\Fetch-Codecs.ps1
 ```
 
-The two standalone converters and their notices go under `out/codec-stage`. ImageMagick includes an HEIC decoder. FFmpeg includes the H.264, VP9, AAC, MP3, Vorbis, FLAC, and Opus codecs used by the app.
+The two standalone converters and their notices go under `out/codec-stage`. ImageMagick includes an HEIC decoder and the librsvg renderer (`RSVG`) for SVG input. FFmpeg includes the H.264, VP9, AAC, MP3, Vorbis, FLAC, and Opus codecs used by the app.
 
 ## Compile and sign a release
 
@@ -54,7 +54,7 @@ Open-source contributors without the signing account can make a clearly marked u
 .\packaging\Build-Package.ps1 -WorkerExe worker/out/app/ContextConvert.exe -MenuDll out/native/Release/ContextConvertMenu.dll -SigningMode Unsigned
 ```
 
-This writes `ContextConvert-0.2.0.0-x64-unsigned.msix`. It is not the public release package and Windows cannot install it as a signed app.
+This writes `ContextConvert-0.3.0.0-x64-unsigned.msix` for local inspection. Installing through App Installer requires a signed package.
 
 ## Verify conversions
 

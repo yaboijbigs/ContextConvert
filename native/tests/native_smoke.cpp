@@ -279,12 +279,14 @@ int wmain(int argc, wchar_t** argv) {
     const std::wstring second = Join(directory, L"two.webp");
     const std::wstring jpeg = Join(directory, L"already.jpeg");
     const std::wstring unsupported = Join(directory, L"unknown.txt");
+    const std::wstring svg = Join(directory, L"vector.SVG");
     const std::wstring movie = Join(directory, L"sample.mov");
     const std::wstring audio = Join(directory, L"sample.mp3");
     CreateFixture(first);
     CreateFixture(second);
     CreateFixture(jpeg);
     CreateFixture(unsupported);
+    CreateFixture(svg);
     CreateFixture(movie);
     CreateFixture(audio);
 
@@ -294,6 +296,34 @@ int wmain(int argc, wchar_t** argv) {
     IExplorerCommand* child = FindChild(root, heic, L"JPEG", true);
     child->Release();
     FindChild(root, heic, L"MP4", false);
+
+    IShellItemArray* svgSelection = MakeShellItems({svg});
+    VerifyRootState(root, svgSelection, true);
+    Require(CountChildren(root) == 5, "SVG selection did not enumerate five image outputs");
+    child = FindChild(root, svgSelection, L"JPEG", true);
+    child->Release();
+    child = FindChild(root, svgSelection, L"PNG", true);
+    child->Release();
+    child = FindChild(root, svgSelection, L"WebP", true);
+    child->Release();
+    child = FindChild(root, svgSelection, L"BMP", true);
+    child->Release();
+    child = FindChild(root, svgSelection, L"TIFF", true);
+    child->Release();
+    FindChild(root, svgSelection, L"MP4", false);
+
+    IShellItemArray* svgAndWebp = MakeShellItems({svg, second});
+    VerifyRootState(root, svgAndWebp, true);
+    Require(CountChildren(root) == 4,
+            "mixed SVG and WebP selection did not filter to shared image outputs");
+    child = FindChild(root, svgAndWebp, L"JPEG", true);
+    child->Release();
+    child = FindChild(root, svgAndWebp, L"PNG", true);
+    child->Release();
+    FindChild(root, svgAndWebp, L"WebP", false);
+
+    IShellItemArray* svgAndAudio = MakeShellItems({svg, audio});
+    VerifyRootState(root, svgAndAudio, false);
 
     IShellItemArray* imageBatch = MakeShellItems({first, second});
     VerifyRootState(root, imageBatch, true);
@@ -354,6 +384,9 @@ int wmain(int argc, wchar_t** argv) {
     WaitForWorkerMarker(directory, largeBatchSize);
 
     folderSelection->Release();
+    svgAndAudio->Release();
+    svgAndWebp->Release();
+    svgSelection->Release();
     largeBatch->Release();
     videoAudioBatch->Release();
     unsupportedBatch->Release();
@@ -366,6 +399,7 @@ int wmain(int argc, wchar_t** argv) {
     DeleteFileW(Join(directory, L"two.webp").c_str());
     DeleteFileW(Join(directory, L"already.jpeg").c_str());
     DeleteFileW(Join(directory, L"unknown.txt").c_str());
+    DeleteFileW(svg.c_str());
     DeleteFileW(movie.c_str());
     DeleteFileW(audio.c_str());
     DeleteFileW(Join(directory, L"ContextConvertNativeSmoke.done").c_str());

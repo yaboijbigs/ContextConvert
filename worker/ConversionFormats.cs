@@ -13,7 +13,7 @@ internal static class ConversionFormats
         var extension = Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
         return extension switch
         {
-            "heic" or "heif" => new InputFormat(extension, ImageTargets, true, false, false),
+            "heic" or "heif" or "svg" => new InputFormat(extension, ImageTargets, true, false, false),
             "jpeg" or "jpg" => new InputFormat("jpeg", ImageTargets, true, false, false),
             "png" => new InputFormat("png", ImageTargets, true, false, false),
             "webp" => new InputFormat("webp", ImageTargets, true, false, false),
@@ -63,6 +63,7 @@ internal static class ConversionFormats
     public static string ImageMagickInputFormat(string path) => Path.GetExtension(path).ToLowerInvariant() switch
     {
         ".heic" or ".heif" => "HEIC",
+        ".svg" => "RSVG",
         ".jpg" or ".jpeg" => "JPEG",
         ".png" => "PNG",
         ".webp" => "WEBP",

@@ -9,8 +9,8 @@ Convert photos, video, and audio locally from the Windows 11 File Explorer menu.
 
 ## Install on Windows 11 x64
 
-1. [Download ContextConvert for Windows 11 x64](https://github.com/yaboijbigs/ContextConvert/releases/download/v0.2.0/ContextConvert-0.2.0.0-x64.msix).
-2. Double-click the MSIX. App Installer shows **Bigbee Solutions** as the publisher. Select **Install**. Windows verifies the signing certificate automatically.
+1. [Download ContextConvert 0.3.0 for Windows 11 x64](https://github.com/yaboijbigs/ContextConvert/releases/download/v0.3.0/ContextConvert-0.3.0.0-x64.msix).
+2. Double-click the MSIX. App Installer shows **Bigbee Solutions** as the publisher. Select **Install** or **Update**. Windows verifies the signing certificate automatically.
 3. Right-click a supported file and open **ContextConvert**. If Windows groups extensions, look under **App extensions**. On builds with **Customize menu**, you can pin ContextConvert to the main menu.
 
 **Upgrading from the original 0.1 preview?** Uninstall the preview in **Settings → Apps → Installed apps** first. Windows treats the Bigbee Solutions release as a new package because its publisher changed. Your media stays in its folders.
@@ -29,11 +29,13 @@ Conversions run offline using the included tools. Selecting several files offers
 
 | Input | Output choices |
 | --- | --- |
-| HEIC, HEIF, JPEG, PNG, WebP, BMP, TIFF still images | JPEG, PNG, WebP, BMP, TIFF |
+| HEIC, HEIF, SVG, JPEG, PNG, WebP, BMP, TIFF still images | JPEG, PNG, WebP, BMP, TIFF |
 | MOV, MP4, MKV, AVI, WebM video | MP4, MOV, WebM, MP3, M4A, WAV, FLAC, OGG |
 | MP3, M4A, AAC, WAV, FLAC, OGG audio | MP3, M4A, WAV, FLAC, OGG |
 
 The menu omits the input format. Audio targets extract sound from a video. A silent video returns an error when you request audio. JPEG uses a solid background for transparent pixels. MP4 copies compatible H.264 video and AAC audio where possible.
+
+**SVG input requires version 0.3.0 or later.** Choose **PNG** to keep a transparent background or **JPEG** for white. ContextConvert uses the SVG's dimensions or its viewBox when dimensions are omitted. Embed linked images and styles in the SVG for offline conversion.
 
 ## Uninstall
 

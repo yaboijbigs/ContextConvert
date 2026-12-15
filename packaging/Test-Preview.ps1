@@ -16,7 +16,7 @@ New-Item -ItemType Directory -Force -Path $work | Out-Null
 function Assert($condition, [string]$message) {
     if (-not $condition) { throw $message }
 }
-function Run-Job([string]$target, [string[]]$files, [switch]$ExpectFailure) {
+function Run-Job([string]$target, [string[]]$files, [string]$FailedFile) {
     $jobPath = Join-Path $work ([Guid]::NewGuid().ToString('N') + '.json')
     $json = @{target=$target;files=$files} | ConvertTo-Json -Compress
     [IO.File]::WriteAllText($jobPath,$json)
@@ -24,8 +24,9 @@ function Run-Job([string]$target, [string[]]$files, [switch]$ExpectFailure) {
     $process = Start-Process -FilePath $worker -ArgumentList @('--headless','--job',('"' + $jobPath + '"')) `
         -RedirectStandardOutput "$jobPath.stdout" -RedirectStandardError $stderr -Wait -PassThru -WindowStyle Hidden
     $details = Get-Content -Raw -LiteralPath $stderr
-    Assert (($process.ExitCode -eq 0) -eq (-not $ExpectFailure)) "Unexpected exit code $($process.ExitCode) for $target. $details"
-    if ($ExpectFailure) { Assert ($details -match 'broken\.webp') "Expected the error to identify broken.webp. $details" }
+    $expectedExitCode = if ($FailedFile) { 1 } else { 0 }
+    Assert ($process.ExitCode -eq $expectedExitCode) "Unexpected exit code $($process.ExitCode) for $target. $details"
+    if ($FailedFile) { Assert ($details -match [regex]::Escape($FailedFile)) "Expected the error to identify $FailedFile. $details" }
 }
 function Media-Hashes([string]$path) {
     $hashes = @(& $ffmpeg -nostdin -v error -i $path -map '0:v:0' -map '0:a:0' -c copy -f streamhash -hash sha256 - |
@@ -42,10 +43,19 @@ Assert ($LASTEXITCODE -eq 0) 'WebP fixture creation failed'
 & $ffmpeg -v error -f lavfi -i 'testsrc2=size=128x96:rate=12' -f lavfi -i 'sine=frequency=500:sample_rate=48000' -t 1 -c:v libx264 -pix_fmt yuv420p -c:a aac $mov
 Assert ($LASTEXITCODE -eq 0) 'MOV fixture creation failed'
 [IO.File]::WriteAllText($bad,'This is an intentionally corrupt WebP fixture.')
-$inputs = @($webp,$mov,$bad)
+$svg = Join-Path $work 'vector & shapes.SVG'
+$linked = Join-Path $work 'linked.svg'
+[IO.File]::WriteAllText($svg, @'
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 48">
+  <defs><rect id="tile" x="20" y="10" width="56" height="28" fill="#007755"/></defs>
+  <use href="#tile"/>
+</svg>
+'@)
+[IO.File]::WriteAllText($linked, '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="32"><image href="other.png"/></svg>')
+$inputs = @($webp,$mov,$bad,$svg,$linked)
 $before = @($inputs | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash })
 
-Run-Job png @($bad,$webp) -ExpectFailure
+Run-Job png @($bad,$webp,$svg) -FailedFile 'broken.webp'
 $png = [IO.Path]::ChangeExtension($webp,'png')
 Assert (Test-Path -LiteralPath $png) 'The valid file following the corrupt file was skipped'
 Assert (-not (Test-Path -LiteralPath (Join-Path $work 'broken.png'))) 'A corrupt input produced a final file'
@@ -55,6 +65,21 @@ $originalPngHash = (Get-FileHash -LiteralPath $png).Hash
 Run-Job png @($webp)
 Assert ((Test-Path -LiteralPath (Join-Path $work 'alpha & color (1).png')) -and
     (Get-FileHash -LiteralPath $png).Hash -eq $originalPngHash) 'Collision handling replaced an existing file'
+
+$svgPng = [IO.Path]::ChangeExtension($svg,'png')
+$pixels = & $magick $svgPng -format '%wx%h %[fx:p{0,0}.a] %[fx:p{48,24}.a] %[fx:p{48,24}.g>0.3]' 'info:'
+Assert ($pixels -eq '96x48 0 1 1') "SVG viewBox, transparency or referenced shape was lost: $pixels"
+Run-Job jpeg @($linked,$svg) -FailedFile 'linked.svg'
+Assert (-not (Test-Path -LiteralPath (Join-Path $work 'linked.jpeg'))) 'Externally linked SVG produced an incomplete image'
+$svgJpeg = [IO.Path]::ChangeExtension($svg,'jpeg')
+$white = & $magick $svgJpeg -format '%[fx:min(p{0,0}.r,min(p{0,0}.g,p{0,0}.b))>0.95]' 'info:'
+Assert ($white -eq '1') 'SVG transparency was not composited onto white in JPEG'
+foreach ($target in 'webp','bmp','tiff') {
+    Run-Job $target @($svg)
+    $output = [IO.Path]::ChangeExtension($svg,$target)
+    $geometry = & $magick identify -format '%wx%h' $output
+    Assert ($geometry -eq '96x48') "Unexpected SVG to $target dimensions: $geometry"
+}
 
 Run-Job mp4 @($mov)
 $mp4 = [IO.Path]::ChangeExtension($mov,'mp4')

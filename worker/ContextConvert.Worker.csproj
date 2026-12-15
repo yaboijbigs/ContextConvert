@@ -9,7 +9,7 @@
     <ApplicationIcon>..\brand\contextconvert.ico</ApplicationIcon>
     <Company>Bigbee Solutions</Company>
     <Product>ContextConvert</Product>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <AssemblyName>ContextConvert</AssemblyName>
     <RootNamespace>ContextConvert.Worker</RootNamespace>

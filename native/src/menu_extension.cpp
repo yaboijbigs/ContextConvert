@@ -76,7 +76,8 @@ std::wstring ExtensionOf(const std::wstring& path) {
 bool IsImage(const std::wstring& extension) {
     return extension == L"heic" || extension == L"heif" || extension == L"jpg" ||
            extension == L"jpeg" || extension == L"png" || extension == L"webp" ||
-           extension == L"bmp" || extension == L"tif" || extension == L"tiff";
+           extension == L"bmp" || extension == L"tif" || extension == L"tiff" ||
+           extension == L"svg";
 }
 
 bool IsVideo(const std::wstring& extension) {
