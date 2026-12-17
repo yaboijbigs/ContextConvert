@@ -40,7 +40,7 @@ internal static class OriginalFiles
         layout.Controls.Add(new Label
         {
             AutoSize = true, MaximumSize = new Size(460, 0), Padding = new Padding(20, 2, 0, 18),
-            Text = "Applies to future conversions. Each original moves only after its output is saved. Extracting audio always keeps the video."
+            Text = "Applies to future conversions. Each original moves only after its output is saved. Compression and audio extraction always keep originals."
         });
         var buttons = new FlowLayoutPanel { AutoSize = true, Anchor = AnchorStyles.Right };
         var save = new Button { Text = "Save", AutoSize = true, MinimumSize = new Size(90, 32) };

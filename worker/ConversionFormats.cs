@@ -87,6 +87,9 @@ internal static class ConversionFormats
 
     public static string FfmpegMuxer(string target) => target.ToLowerInvariant() switch
     {
+        "mkv" => "matroska",
+        "avi" => "avi",
+        "aac" => "adts",
         "mp4" or "m4a" => "mp4",
         "mov" => "mov",
         "webm" => "webm",

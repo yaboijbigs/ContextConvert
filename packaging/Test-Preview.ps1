@@ -107,6 +107,19 @@ if ($IPhoneSample) {
     Run-Job jpeg @($photo)
     $geometry = & $magick identify -format '%wx%h' ([IO.Path]::ChangeExtension($photo,'jpeg'))
     Assert ($geometry -eq '3024x4032') "Expected upright 3024x4032 photograph, got $geometry"
+    Run-Job png @($photo)
+    $large = [IO.Path]::ChangeExtension($photo,'png')
+    $originalHash = (Get-FileHash -LiteralPath $large).Hash
+    Run-Job compress @($bad,$large) -FailedFile 'broken.webp'
+    $lossless = Join-Path $work 'iPhone portrait (compressed).png'
+    Assert ((Get-Item $lossless).Length -lt (Get-Item $large).Length) 'Expected smaller PNG'
+    $pixels = & $magick identify -format '%[#]' $large
+    Assert ((& $magick identify -format '%[#]' $lossless) -eq $pixels) 'Lossless compression changed pixels'
+    Run-Job compress-palette @($large)
+    $palette = Join-Path $work 'iPhone portrait (compressed) (1).png'
+    Assert ((Get-Item $palette).Length -lt (Get-Item $large).Length) 'Expected smaller indexed PNG'
+    Assert ((& $magick identify -format '%wx%h' $palette) -eq '3024x4032') 'Compression changed dimensions'
+    Assert ((Get-FileHash -LiteralPath $large).Hash -eq $originalHash) 'Original PNG changed'
     Assert ((Get-FileHash -LiteralPath $photo).Hash -eq $photoHash) 'Original HEIC changed'
 }
 $after = @($inputs | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash })

@@ -33,6 +33,11 @@ enum class Target : size_t {
     Wav,
     Flac,
     Ogg,
+    Compress,
+    CompressPalette,
+    CompressWebp,
+    CompressFlac,
+    CompressSvgz,
     Count
 };
 
@@ -55,6 +60,11 @@ constexpr std::array<TargetInfo, static_cast<size_t>(Target::Count)> kTargets{{
     {L"wav", L"WAV"},
     {L"flac", L"FLAC"},
     {L"ogg", L"OGG"},
+    {L"compress", L"Compress"},
+    {L"compress-palette", L"Compress (256 colors)"},
+    {L"compress-webp", L"Compress to WebP"},
+    {L"compress-flac", L"Compress to FLAC"},
+    {L"compress-svgz", L"Compress to SVGZ"},
 }};
 
 std::atomic<long> g_objectCount{0};
@@ -117,6 +127,10 @@ bool SameFormat(const std::wstring& extension, Target target) {
     case Target::Flac:
     case Target::Ogg:
         return extension == kTargets[static_cast<size_t>(target)].id;
+    case Target::Compress:
+    case Target::CompressWebp:
+    case Target::CompressFlac:
+    case Target::CompressSvgz:
     case Target::Count:
         return false;
     }
@@ -124,6 +138,14 @@ bool SameFormat(const std::wstring& extension, Target target) {
 }
 
 bool SupportsTarget(const std::wstring& extension, Target target) {
+    if (target == Target::CompressPalette) return extension == L"png";
+    if (target >= Target::Compress) {
+        if (extension == L"heic" || extension == L"heif" || extension == L"bmp")
+            return target == Target::CompressWebp;
+        if (extension == L"wav") return target == Target::CompressFlac;
+        if (extension == L"svg") return target == Target::CompressSvgz;
+        return target == Target::Compress && (IsImage(extension) || IsVideo(extension) || IsAudio(extension));
+    }
     if (IsImage(extension)) {
         const bool imageTarget = target == Target::Jpeg || target == Target::Png ||
                                  target == Target::Webp || target == Target::Bmp ||

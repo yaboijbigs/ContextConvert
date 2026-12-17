@@ -290,16 +290,28 @@ int wmain(int argc, wchar_t** argv) {
     CreateFixture(movie);
     CreateFixture(audio);
 
+    const auto png = Join(directory, L"photo.png");
+    CreateFixture(png);
+    auto* pngSelection = MakeShellItems({png});
+    VerifyRootState(root, pngSelection, true);
+    FindChild(root, pngSelection, L"Compress", true)->Release();
+    FindChild(root, pngSelection, L"Compress (256 colors)", true)->Release();
+    FindChild(root, pngSelection, L"PNG", false);
+    pngSelection->Release();
+    DeleteFileW(png.c_str());
+
     IShellItemArray* heic = MakeShellItems({first});
     VerifyRootState(root, heic, true);
-    Require(CountChildren(root) == 5, "HEIC selection did not enumerate five image outputs");
+    Require(CountChildren(root) == 6, "HEIC selection did not enumerate five image outputs and compression");
     IExplorerCommand* child = FindChild(root, heic, L"JPEG", true);
     child->Release();
     FindChild(root, heic, L"MP4", false);
+    child = FindChild(root, heic, L"Compress to WebP", true);
+    child->Release();
 
     IShellItemArray* svgSelection = MakeShellItems({svg});
     VerifyRootState(root, svgSelection, true);
-    Require(CountChildren(root) == 5, "SVG selection did not enumerate five image outputs");
+    Require(CountChildren(root) == 6, "SVG selection did not enumerate five image outputs and compression");
     child = FindChild(root, svgSelection, L"JPEG", true);
     child->Release();
     child = FindChild(root, svgSelection, L"PNG", true);
@@ -335,6 +347,9 @@ int wmain(int argc, wchar_t** argv) {
     FindChild(root, imageBatch, L"WebP", false);
 
     IShellItemArray* sameFormat = MakeShellItems({jpeg});
+    VerifyRootState(root, sameFormat, true);
+    child = FindChild(root, sameFormat, L"Compress", true);
+    child->Release();
     FindChild(root, sameFormat, L"JPEG", false);
     IClassFactory* secondFactory = nullptr;
     Require(SUCCEEDED(getClassObject(CLSID_ContextConvertMenu, IID_IClassFactory,
@@ -352,8 +367,10 @@ int wmain(int argc, wchar_t** argv) {
 
     IShellItemArray* videoAudioBatch = MakeShellItems({movie, audio});
     VerifyRootState(root, videoAudioBatch, true);
-    Require(CountChildren(root) == 4,
-            "video and audio selection did not enumerate the shared audio outputs");
+    Require(CountChildren(root) == 5,
+            "video and audio selection did not enumerate shared audio outputs and compression");
+    child = FindChild(root, videoAudioBatch, L"Compress", true);
+    child->Release();
     child = FindChild(root, videoAudioBatch, L"M4A", true);
     child->Release();
     FindChild(root, videoAudioBatch, L"MP3", false);
@@ -377,7 +394,7 @@ int wmain(int argc, wchar_t** argv) {
     }
     IShellItemArray* largeBatch = MakeShellItems(largeBatchPaths);
     VerifyRootState(root, largeBatch, true);
-    Require(CountChildren(root) == 5, "large batch target list was incomplete");
+    Require(CountChildren(root) == 6, "large batch target list was incomplete");
     child = FindChild(root, largeBatch, L"JPEG", true);
     Require(SUCCEEDED(child->Invoke(largeBatch, nullptr)), "Invoke failed to launch the worker");
     child->Release();

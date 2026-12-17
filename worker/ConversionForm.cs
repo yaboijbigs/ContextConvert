@@ -17,7 +17,7 @@ internal sealed class ConversionForm : Form
     public ConversionForm(ConversionJob job)
     {
         _job = job;
-        Text = "ContextConvert";
+        Text = job.IsCompression ? "ContextConvert · Compress" : "ContextConvert";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -44,7 +44,7 @@ internal sealed class ConversionForm : Form
         {
             AutoSize = true,
             Dock = DockStyle.Fill,
-            Text = "Starting conversion…",
+            Text = job.IsCompression ? "Compressing…" : "Starting conversion…",
             Padding = new Padding(0, 0, 0, 8)
         };
         _progressBar = new ProgressBar
@@ -118,7 +118,7 @@ internal sealed class ConversionForm : Form
         try
         {
             var result = await new ConversionEngine().RunAsync(_job, progress, _cancellation.Token, OriginalFiles.Enabled);
-            if (result.Failures.Count == 0 && !result.WasCanceled)
+            if (result.Failures.Count == 0 && result.Skipped.Count == 0 && !result.WasCanceled)
             {
                 _finished = true;
                 _revealTimer.Stop();
@@ -180,6 +180,7 @@ internal sealed class ConversionForm : Form
 
         var lines = new List<string>();
         lines.AddRange(result.Outputs.Select(output => $"Created  {Path.GetFileName(output)}"));
+        lines.AddRange(result.Skipped.Select(file => $"Skipped  {file} — compression did not make it smaller."));
         lines.AddRange(result.Failures.Select(failure => $"Failed  {failure.FileName}: {failure.Message}"));
         if (result.WasCanceled)
         {
@@ -194,6 +195,7 @@ internal sealed class ConversionForm : Form
         _resultsBox.Lines = lines.ToArray();
         _statusLabel.Text = result.WasCanceled
             ? $"Cancelled after {result.Outputs.Count} file(s) completed."
+            : _job.IsCompression ? $"Compressed {result.Outputs.Count} · Skipped {result.Skipped.Count} · Failed {result.Failures.Count}"
             : result.Failures.Count == 0
                 ? $"Converted {result.Outputs.Count} file(s)."
                 : $"Converted {result.Outputs.Count} file(s), with {result.Failures.Count} failure(s).";

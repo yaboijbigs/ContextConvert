@@ -85,7 +85,7 @@ internal static class Program
         {
             if (!update.IsComplete && update.Fraction is null)
             {
-                Console.WriteLine($"[{update.Index + 1}/{update.Total}] Converting {update.FileName}");
+                Console.WriteLine($"[{update.Index + 1}/{update.Total}] {(job.IsCompression ? "Compressing" : "Converting")} {update.FileName}");
             }
         });
 
@@ -96,6 +96,9 @@ internal static class Program
             {
                 Console.WriteLine($"Created {output}");
             }
+
+            foreach (var file in result.Skipped)
+                Console.WriteLine($"Skipped {file}: compression did not make it smaller.");
 
             foreach (var failure in result.Failures)
             {

@@ -7,7 +7,10 @@ namespace ContextConvert.Worker;
 
 internal sealed record ConversionUpdate(int Index, int Total, string FileName, double? Fraction, bool IsComplete = false);
 internal sealed record ConversionFailure(string FileName, string Message);
-internal sealed record ConversionRunResult(IReadOnlyList<string> Outputs, IReadOnlyList<ConversionFailure> Failures, bool WasCanceled);
+internal sealed record ConversionRunResult(IReadOnlyList<string> Outputs, IReadOnlyList<ConversionFailure> Failures, bool WasCanceled)
+{
+    public List<string> Skipped { get; init; } = [];
+}
 
 internal sealed class ConversionEngine
 {
@@ -26,19 +29,14 @@ internal sealed class ConversionEngine
     {
         var outputs = new List<string>();
         var failures = new List<ConversionFailure>();
-        var imageTool = job.Target is "jpeg" or "png" or "webp" or "bmp" or "tiff"
-            ? RequireTool(Path.Combine("tools", "image", "magick.exe"), "ImageMagick")
-            : null;
-        var ffmpeg = job.Target is "mp4" or "mov" or "webm" or "mp3" or "m4a" or "wav" or "flac" or "ogg"
-            ? RequireTool(Path.Combine("tools", "media", "ffmpeg.exe"), "FFmpeg")
-            : null;
-        var ffprobe = ffmpeg is null ? null : RequireTool(Path.Combine("tools", "media", "ffprobe.exe"), "FFprobe");
+        var skipped = new List<string>();
+        string? imageTool = null, ffmpeg = null, ffprobe = null;
 
         for (var index = 0; index < job.Files.Count; index++)
         {
             if (cancellationToken.IsCancellationRequested)
             {
-                return new ConversionRunResult(outputs, failures, true);
+                return new ConversionRunResult(outputs, failures, true) { Skipped = skipped };
             }
             var inputPath = job.Files[index];
             var fileName = Path.GetFileName(inputPath);
@@ -52,17 +50,41 @@ internal sealed class ConversionEngine
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
-                var recycle = recycleOriginals &&
-                    !(ConversionFormats.ForInputPath(inputPath).IsVideo &&
+                var input = ConversionFormats.ForInputPath(inputPath);
+                var compress = job.IsCompression;
+                var target = job.Target switch
+                {
+                    "compress-webp" => "webp",
+                    "compress-flac" => "flac",
+                    "compress-svgz" => "svgz",
+                    _ when compress => input.CanonicalFormat,
+                    _ => job.Target
+                };
+                var recycle = !compress && recycleOriginals &&
+                    !(input.IsVideo &&
                       job.Target is "mp3" or "m4a" or "wav" or "flac" or "ogg");
                 // Keep the selected file from being replaced during a long conversion.
-                using var source = recycle ? File.OpenRead(inputPath) : null;
-                var outputPath = imageTool is not null
-                    ? await ConvertImageAsync(imageTool, inputPath, job.Target, cancellationToken)
-                    : await ConvertMediaAsync(ffmpeg!, ffprobe!, inputPath, job.Target, cancellationToken, fraction =>
-                        progress?.Report(new ConversionUpdate(index, job.Files.Count, fileName, fraction)));
-                outputs.Add(outputPath);
-                if (source != null)
+                using var source = recycle || compress ? File.OpenRead(inputPath) : null;
+                string? outputPath;
+                if (target == "svgz")
+                {
+                    outputPath = await CompressSvgAsync(inputPath, cancellationToken);
+                }
+                else if (input.IsImage)
+                {
+                    imageTool ??= RequireTool(Path.Combine("tools", "image", "magick.exe"), "ImageMagick");
+                    outputPath = await ConvertImageAsync(imageTool, inputPath, target, cancellationToken, compress, job.Target == "compress-palette");
+                }
+                else
+                {
+                    ffmpeg ??= RequireTool(Path.Combine("tools", "media", "ffmpeg.exe"), "FFmpeg");
+                    ffprobe ??= RequireTool(Path.Combine("tools", "media", "ffprobe.exe"), "FFprobe");
+                    outputPath = await ConvertMediaAsync(ffmpeg, ffprobe, inputPath, target, cancellationToken, fraction =>
+                        progress?.Report(new ConversionUpdate(index, job.Files.Count, fileName, fraction)), compress);
+                }
+                if (outputPath == null) skipped.Add(fileName);
+                else outputs.Add(outputPath);
+                if (recycle && source != null)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     source.Dispose();
@@ -79,7 +101,7 @@ internal sealed class ConversionEngine
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                return new ConversionRunResult(outputs, failures, true);
+                return new ConversionRunResult(outputs, failures, true) { Skipped = skipped };
             }
             catch (Exception exception)
             {
@@ -88,7 +110,7 @@ internal sealed class ConversionEngine
             }
         }
 
-        return new ConversionRunResult(outputs, failures, false);
+        return new ConversionRunResult(outputs, failures, false) { Skipped = skipped };
     }
 
     private string RequireTool(string relativePath, string displayName)
@@ -104,11 +126,27 @@ internal sealed class ConversionEngine
         return path;
     }
 
-    private static async Task<string> ConvertImageAsync(
+    private static async Task<string?> CompressSvgAsync(string inputPath, CancellationToken token)
+    {
+        var temp = CreateTemporaryPath(Path.GetDirectoryName(inputPath)!);
+        try
+        {
+            await SvgInput.ReadAsync(inputPath, token);
+            await using (var input = File.OpenRead(inputPath))
+            await using (var output = File.Create(temp))
+            await using (var gzip = new System.IO.Compression.GZipStream(output, System.IO.Compression.CompressionLevel.SmallestSize))
+                await input.CopyToAsync(gzip, token);
+            token.ThrowIfCancellationRequested();
+            return CommitTemporaryOutput(temp, inputPath, "svgz", true);
+        }
+        finally { TryDelete(temp); }
+    }
+
+    private static async Task<string?> ConvertImageAsync(
         string imageMagickPath,
         string inputPath,
         string target,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool compress, bool palette)
     {
         var temporaryPath = CreateTemporaryPath(Path.GetDirectoryName(inputPath)!);
         try
@@ -133,11 +171,33 @@ internal sealed class ConversionEngine
             }
             else
             {
-                startInfo.ArgumentList.Add($"{inputFormat}:{inputPath}[0]");
+                var frames = compress && inputFormat is "WEBP" or "TIFF" ? "" : "[0]";
+                startInfo.ArgumentList.Add($"{inputFormat}:{inputPath}{frames}");
             }
-            startInfo.ArgumentList.Add("-auto-orient");
+            if (!compress || inputFormat != "PNG") startInfo.ArgumentList.Add("-auto-orient");
 
-            if (target == "jpeg")
+            if (compress)
+            {
+                var args = startInfo.ArgumentList;
+                if (palette)
+                {
+                    args.Add("-dither");
+                    args.Add("FloydSteinberg");
+                    args.Add("-colors");
+                    args.Add("256");
+                }
+                if (target == "tiff")
+                {
+                    args.Add("-compress");
+                    args.Add("Zip");
+                }
+                else
+                {
+                    args.Add("-quality");
+                    args.Add(target switch { "png" => palette ? "85" : "95", "jpeg" => "78", _ => "75" });
+                }
+            }
+            else if (target == "jpeg")
             {
                 startInfo.ArgumentList.Add("-background");
                 startInfo.ArgumentList.Add("white");
@@ -167,7 +227,7 @@ internal sealed class ConversionEngine
             EnsureProcessSucceeded("ImageMagick", result);
             cancellationToken.ThrowIfCancellationRequested();
             EnsureOutputCreated(temporaryPath);
-            return CommitTemporaryOutput(temporaryPath, inputPath, target);
+            return CommitTemporaryOutput(temporaryPath, inputPath, target, compress);
         }
         finally
         {
@@ -175,16 +235,16 @@ internal sealed class ConversionEngine
         }
     }
 
-    private static async Task<string> ConvertMediaAsync(
+    private static async Task<string?> ConvertMediaAsync(
         string ffmpegPath,
         string ffprobePath,
         string inputPath,
         string target,
         CancellationToken cancellationToken,
-        Action<double> reportProgress)
+        Action<double> reportProgress, bool compress)
     {
         var probe = await ProbeMediaAsync(ffprobePath, inputPath, cancellationToken);
-        var outputIsAudio = target is "mp3" or "m4a" or "wav" or "flac" or "ogg";
+        var outputIsAudio = target is "aac" or "mp3" or "m4a" or "wav" or "flac" or "ogg";
         ProbeStream? outputVideo = null;
         IReadOnlyList<ProbeStream> outputAudioStreams;
 
@@ -239,7 +299,7 @@ internal sealed class ConversionEngine
                 args.Add("-vn");
                 args.Add("-sn");
                 args.Add("-dn");
-                AddAudioEncoding(args, target);
+                AddAudioEncoding(args, target, compress);
             }
             else
             {
@@ -253,7 +313,7 @@ internal sealed class ConversionEngine
 
                 args.Add("-sn");
                 args.Add("-dn");
-                AddVideoEncoding(args, target, outputVideo!, outputAudioStreams);
+                AddVideoEncoding(args, target, outputVideo!, outputAudioStreams, compress);
             }
 
             if (probe.Duration is { } duration && duration > TimeSpan.Zero)
@@ -277,7 +337,7 @@ internal sealed class ConversionEngine
 
             cancellationToken.ThrowIfCancellationRequested();
             EnsureOutputCreated(temporaryPath);
-            return CommitTemporaryOutput(temporaryPath, inputPath, target);
+            return CommitTemporaryOutput(temporaryPath, inputPath, target, compress);
         }
         finally
         {
@@ -289,11 +349,11 @@ internal sealed class ConversionEngine
         ICollection<string> arguments,
         string target,
         ProbeStream video,
-        IReadOnlyList<ProbeStream> audioStreams)
+        IReadOnlyList<ProbeStream> audioStreams, bool compress)
     {
         var supportsH264Copy = target is "mp4" or "mov";
         var supportsWebmVideoCopy = target == "webm" && (video.CodecName is "vp8" or "vp9" or "av1");
-        if ((supportsH264Copy && video.CodecName == "h264") || supportsWebmVideoCopy)
+        if (!compress && ((supportsH264Copy && video.CodecName == "h264") || supportsWebmVideoCopy))
         {
             arguments.Add("-c:v");
             arguments.Add("copy");
@@ -303,7 +363,7 @@ internal sealed class ConversionEngine
             arguments.Add("-c:v");
             arguments.Add("libvpx-vp9");
             arguments.Add("-crf");
-            arguments.Add("32");
+            arguments.Add(compress ? "37" : "32");
             arguments.Add("-b:v");
             arguments.Add("0");
             arguments.Add("-pix_fmt");
@@ -316,7 +376,7 @@ internal sealed class ConversionEngine
             arguments.Add("-preset");
             arguments.Add("medium");
             arguments.Add("-crf");
-            arguments.Add("23");
+            arguments.Add(compress ? "28" : "23");
             arguments.Add("-pix_fmt");
             arguments.Add("yuv420p");
         }
@@ -327,7 +387,7 @@ internal sealed class ConversionEngine
             var supportsAacCopy = (target is "mp4" or "mov") && audio.CodecName == "aac";
             var supportsWebmAudioCopy = target == "webm" && (audio.CodecName is "opus" or "vorbis");
             AddArgument(arguments, "-c:a:{0}", streamIndex);
-            if (supportsAacCopy || supportsWebmAudioCopy)
+            if (!compress && (supportsAacCopy || supportsWebmAudioCopy))
             {
                 arguments.Add("copy");
             }
@@ -335,13 +395,13 @@ internal sealed class ConversionEngine
             {
                 arguments.Add("libopus");
                 AddArgument(arguments, "-b:a:{0}", streamIndex);
-                arguments.Add("160k");
+                arguments.Add(compress ? "96k" : "160k");
             }
             else
             {
                 arguments.Add("aac");
                 AddArgument(arguments, "-b:a:{0}", streamIndex);
-                arguments.Add("192k");
+                arguments.Add(compress ? "112k" : "192k");
             }
 
             if (audio.IsDefault)
@@ -363,7 +423,7 @@ internal sealed class ConversionEngine
         }
     }
 
-    private static void AddAudioEncoding(ICollection<string> arguments, string target)
+    private static void AddAudioEncoding(ICollection<string> arguments, string target, bool compress)
     {
         arguments.Add("-c:a");
         switch (target)
@@ -371,25 +431,30 @@ internal sealed class ConversionEngine
             case "mp3":
                 arguments.Add("libmp3lame");
                 arguments.Add("-q:a");
-                arguments.Add("2");
+                arguments.Add(compress ? "6" : "2");
                 break;
+            case "aac":
             case "m4a":
                 arguments.Add("aac");
                 arguments.Add("-b:a");
-                arguments.Add("192k");
-                arguments.Add("-movflags");
-                arguments.Add("+faststart");
+                arguments.Add(compress ? "112k" : "192k");
+                if (target == "m4a")
+                {
+                    arguments.Add("-movflags");
+                    arguments.Add("+faststart");
+                }
                 break;
             case "wav":
                 arguments.Add("pcm_s16le");
                 break;
             case "flac":
                 arguments.Add("flac");
+                if (compress) { arguments.Add("-compression_level"); arguments.Add("12"); }
                 break;
             case "ogg":
                 arguments.Add("libvorbis");
                 arguments.Add("-q:a");
-                arguments.Add("5");
+                arguments.Add(compress ? "2" : "5");
                 break;
             default:
                 throw new InvalidDataException($"Unsupported audio output format '{target}'.");
@@ -585,7 +650,7 @@ internal sealed class ConversionEngine
         return path;
     }
 
-    private static string CommitTemporaryOutput(string temporaryPath, string inputPath, string target)
+    private static string? CommitTemporaryOutput(string temporaryPath, string inputPath, string target, bool compress)
     {
         var directory = Path.GetDirectoryName(inputPath)!;
         var baseName = Path.GetFileNameWithoutExtension(inputPath);
@@ -594,7 +659,15 @@ internal sealed class ConversionEngine
             baseName = "Converted file";
         }
 
-        var extension = ConversionFormats.OutputExtension(target);
+        string extension;
+        if (compress)
+        {
+            if (new FileInfo(temporaryPath).Length >= new FileInfo(inputPath).Length) return null;
+            baseName += " (compressed)";
+            extension = target == ConversionFormats.ForInputPath(inputPath).CanonicalFormat
+                ? Path.GetExtension(inputPath) : "." + target;
+        }
+        else extension = ConversionFormats.OutputExtension(target);
         for (var suffix = 0; ; suffix++)
         {
             var outputName = suffix == 0 ? $"{baseName}{extension}" : $"{baseName} ({suffix}){extension}";

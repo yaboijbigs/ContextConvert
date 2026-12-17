@@ -4,6 +4,17 @@ namespace ContextConvert.Worker;
 
 internal sealed record ConversionJob(string Target, IReadOnlyList<string> Files)
 {
+    public bool IsCompression => Target.StartsWith("compress", StringComparison.Ordinal);
+
+    private static bool CanCompress(string format, string target) => format switch
+    {
+        "heic" or "heif" or "bmp" => target == "compress-webp",
+        "svg" => target == "compress-svgz",
+        "wav" => target == "compress-flac",
+        "png" => target is "compress" or "compress-palette",
+        _ => target == "compress"
+    };
+
     private static readonly HashSet<string> ImageTargets = new(StringComparer.OrdinalIgnoreCase)
     {
         "jpeg", "png", "webp", "bmp", "tiff"
@@ -57,7 +68,8 @@ internal sealed record ConversionJob(string Target, IReadOnlyList<string> Files)
     public static ConversionJob Create(string target, IReadOnlyList<string> files)
     {
         var normalizedTarget = target.Trim().TrimStart('.').ToLowerInvariant();
-        if (!ImageTargets.Contains(normalizedTarget) &&
+        if (!normalizedTarget.StartsWith("compress", StringComparison.Ordinal) &&
+            !ImageTargets.Contains(normalizedTarget) &&
             !VideoTargets.Contains(normalizedTarget) &&
             !AudioTargets.Contains(normalizedTarget))
         {
@@ -78,7 +90,8 @@ internal sealed record ConversionJob(string Target, IReadOnlyList<string> Files)
         foreach (var path in fullPaths)
         {
             var inputFormat = ConversionFormats.ForInputPath(path);
-            if (!inputFormat.Targets.Contains(normalizedTarget, StringComparer.OrdinalIgnoreCase))
+            if (!CanCompress(inputFormat.CanonicalFormat, normalizedTarget) &&
+                !inputFormat.Targets.Contains(normalizedTarget, StringComparer.OrdinalIgnoreCase))
             {
                 throw new InvalidDataException($"'{Path.GetFileName(path)}' cannot be converted to {normalizedTarget.ToUpperInvariant()}.");
             }
