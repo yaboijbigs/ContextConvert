@@ -54,7 +54,7 @@ Open-source contributors without the signing account can make a clearly marked u
 .\packaging\Build-Package.ps1 -WorkerExe worker/out/app/ContextConvert.exe -MenuDll out/native/Release/ContextConvertMenu.dll -SigningMode Unsigned
 ```
 
-This writes `ContextConvert-0.3.0.0-x64-unsigned.msix` for local inspection. Installing through App Installer requires a signed package.
+This writes `ContextConvert-0.4.0.0-x64-unsigned.msix` for local inspection. Installing through App Installer requires a signed package.
 
 ## Verify conversions
 

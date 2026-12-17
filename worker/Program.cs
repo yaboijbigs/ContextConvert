@@ -11,11 +11,7 @@ internal static class Program
         if (args.Length == 0)
         {
             ApplicationConfiguration.Initialize();
-            MessageBox.Show(
-                "To convert a file, right-click it in File Explorer, choose ContextConvert, then select an output format.",
-                "ContextConvert",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
+            OriginalFiles.ShowSettings();
             return 0;
         }
 

@@ -6,7 +6,7 @@
          xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
          xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
          IgnorableNamespaces="uap com desktop4 desktop5 rescap">
-  <Identity Name="JBigs.ContextConvert" Publisher="CN=Bigbee Solutions, O=Bigbee Solutions, L=Phoenix, S=Arizona, C=US" Version="0.3.0.0" ProcessorArchitecture="x64" />
+  <Identity Name="JBigs.ContextConvert" Publisher="CN=Bigbee Solutions, O=Bigbee Solutions, L=Phoenix, S=Arizona, C=US" Version="0.4.0.0" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>ContextConvert</DisplayName>
     <PublisherDisplayName>Bigbee Solutions</PublisherDisplayName>

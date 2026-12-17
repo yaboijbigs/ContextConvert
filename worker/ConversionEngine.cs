@@ -21,7 +21,8 @@ internal sealed class ConversionEngine
     public async Task<ConversionRunResult> RunAsync(
         ConversionJob job,
         IProgress<ConversionUpdate>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool recycleOriginals = false)
     {
         var outputs = new List<string>();
         var failures = new List<ConversionFailure>();
@@ -51,11 +52,29 @@ internal sealed class ConversionEngine
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
+                var recycle = recycleOriginals &&
+                    !(ConversionFormats.ForInputPath(inputPath).IsVideo &&
+                      job.Target is "mp3" or "m4a" or "wav" or "flac" or "ogg");
+                // Keep the selected file from being replaced during a long conversion.
+                using var source = recycle ? File.OpenRead(inputPath) : null;
                 var outputPath = imageTool is not null
                     ? await ConvertImageAsync(imageTool, inputPath, job.Target, cancellationToken)
                     : await ConvertMediaAsync(ffmpeg!, ffprobe!, inputPath, job.Target, cancellationToken, fraction =>
                         progress?.Report(new ConversionUpdate(index, job.Files.Count, fileName, fraction)));
                 outputs.Add(outputPath);
+                if (source != null)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    source.Dispose();
+                    try
+                    {
+                        OriginalFiles.Recycle(inputPath);
+                    }
+                    catch (Exception ex)
+                    {
+                        failures.Add(new ConversionFailure(fileName, $"Output saved. Could not recycle the original. {ex.Message}"));
+                    }
+                }
                 progress?.Report(new ConversionUpdate(index, job.Files.Count, fileName, 1, IsComplete: true));
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -95,7 +114,6 @@ internal sealed class ConversionEngine
         try
         {
             var startInfo = CreateStartInfo(imageMagickPath);
-            startInfo.ArgumentList.Add("-monitor");
             var inputFormat = ConversionFormats.ImageMagickInputFormat(inputPath);
             string? svg = null;
             if (inputFormat == "HEIC")
@@ -129,6 +147,12 @@ internal sealed class ConversionEngine
                 startInfo.ArgumentList.Add("off");
                 startInfo.ArgumentList.Add("-quality");
                 startInfo.ArgumentList.Add("92");
+            }
+            else if (target == "png" && inputFormat == "HEIC")
+            {
+                // PNG compression level 1, adaptive filtering. Pixel data stays lossless.
+                startInfo.ArgumentList.Add("-quality");
+                startInfo.ArgumentList.Add("15");
             }
             else if (target == "webp")
             {

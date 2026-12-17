@@ -5,11 +5,11 @@
 </picture>
 </h1>
 
-Convert photos, video, and audio locally from the Windows 11 File Explorer menu. Right-click a photo, open **ContextConvert**, and choose **JPEG**. `IMG_9201.HEIC` produces `IMG_9201.jpeg` in the same folder. The original stays in place.
+Convert photos, video, and audio locally from the Windows 11 File Explorer menu. Right-click a photo, open **ContextConvert**, and choose **JPEG**. `IMG_9201.HEIC` produces `IMG_9201.jpeg` in the same folder. The original stays in place by default.
 
 ## Install on Windows 11 x64
 
-1. [Download ContextConvert 0.3.0 for Windows 11 x64](https://github.com/yaboijbigs/ContextConvert/releases/download/v0.3.0/ContextConvert-0.3.0.0-x64.msix).
+1. [Download ContextConvert 0.4.0 for Windows 11 x64](https://github.com/yaboijbigs/ContextConvert/releases/download/v0.4.0/ContextConvert-0.4.0.0-x64.msix).
 2. Double-click the MSIX. App Installer shows **Bigbee Solutions** as the publisher. Select **Install** or **Update**. Windows verifies the signing certificate automatically.
 3. Right-click a supported file and open **ContextConvert**. If Windows groups extensions, look under **App extensions**. On builds with **Customize menu**, you can pin ContextConvert to the main menu.
 
@@ -26,6 +26,8 @@ Select a MOV video to see **MP4** and **WebM** alongside audio extraction format
 ![The ContextConvert menu on a MOV file offers MP4, WebM and five audio formats](docs/images/menu-video.png)
 
 Conversions run offline using the included tools. Selecting several files offers their shared output formats. The app saves one output next to each original, adding a number when the destination name already exists. Longer jobs display progress and a **Cancel** button. Completed outputs survive cancellation, and a bad file gets its own error in the batch results.
+
+**Recycle originals (0.4.0 and later)** — Open **ContextConvert** from Start, check **Move originals to the Recycle Bin after conversion**, and select **Save**. This applies to future Explorer conversions on local fixed drives. Each original moves only after its output is saved. Failed or unfinished files stay in place. Extracting audio keeps the source video. Headless jobs always keep originals.
 
 | Input | Output choices |
 | --- | --- |

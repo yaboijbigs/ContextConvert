@@ -117,7 +117,7 @@ internal sealed class ConversionForm : Form
 
         try
         {
-            var result = await new ConversionEngine().RunAsync(_job, progress, _cancellation.Token);
+            var result = await new ConversionEngine().RunAsync(_job, progress, _cancellation.Token, OriginalFiles.Enabled);
             if (result.Failures.Count == 0 && !result.WasCanceled)
             {
                 _finished = true;
